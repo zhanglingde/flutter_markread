@@ -103,10 +103,17 @@ class _HomeScreenState extends State<HomeScreen> {
   // 从URL添加文章
   Future<void> _addArticleFromUrl(String url) async {
     try {
-      setState(() {
-        isLoading = true;
-      });
-
+      // 显示加载指示器
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Center(
+          child: CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).primaryColor),
+          ),
+        ),
+      );
+      
       // 提取内容
       final article = await urlProcessorService.extractContentFromUrl(url);
       
@@ -115,25 +122,31 @@ class _HomeScreenState extends State<HomeScreen> {
       
       // 重新加载列表
       await loadArticles();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('添加成功')),
-        );
-      }
+      
+      // 关闭加载指示器
+      Navigator.of(context).pop();
+      
+      // 显示成功提示
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已成功解析并添加到稍后读'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
     } catch (e) {
+      // 关闭加载指示器
+      Navigator.of(context).pop();
+      
+      // 显示错误提示
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('解析失败，请检查链接是否有效'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 2),
+        ),
+      );
       print('Error adding article: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('添加失败，请重试')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
     }
   }
 
@@ -199,9 +212,16 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('稍后读'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => _showAddUrlDialog(),
-            tooltip: '添加链接',
+            icon: const Icon(Icons.add_link), // 使用更明确的链接图标
+            onPressed: () => _showAddUrlDialog(context),
+            tooltip: '添加并解析链接',
+            iconSize: 24, // 增加图标大小
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () => Navigator.push(
+              context, MaterialPageRoute(builder: (context) => const SettingsScreen()),
+            ),
           ),
         ],
       ),
@@ -293,41 +313,68 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // 显示添加URL对话框
-  void _showAddUrlDialog() {
+  Future<void> _showAddUrlDialog(BuildContext context) {
     final TextEditingController urlController = TextEditingController();
     
-    showDialog(
+    return showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('添加链接'),
-        content: TextField(
-          controller: urlController,
-          decoration: const InputDecoration(hintText: '请输入网址'),
-          keyboardType: TextInputType.url,
-          autofocus: true,
+        title: const Text('添加并解析链接'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('请输入要解析的网页链接，系统会自动提取内容加入稍后读'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: urlController,
+              decoration: InputDecoration(
+                labelText: 'URL',
+                border: OutlineInputBorder(),
+                hintText: 'https://example.com',
+                prefixIcon: const Icon(Icons.link),
+                filled: true,
+                fillColor: Colors.grey[50],
+              ),
+              keyboardType: TextInputType.url,
+              autofocus: true,
+              style: const TextStyle(fontSize: 16),
+              autofillHints: [AutofillHints.url],
+              onSubmitted: (_) => _handleAddUrl(context, urlController.text),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              if (urlController.text.isNotEmpty && _isValidUrl(urlController.text)) {
-                await _addArticleFromUrl(urlController.text);
-              } else {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('请输入有效的URL')),
-                  );
-                }
-              }
-            },
-            child: const Text('添加'),
+          ElevatedButton(
+            onPressed: () => _handleAddUrl(context, urlController.text),
+            child: const Text('解析并添加'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).primaryColor,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  void _handleAddUrl(BuildContext context, String url) {
+    // 关闭对话框
+    Navigator.of(context).pop();
+    
+    if (url.isNotEmpty && _isValidUrl(url)) {
+      // 添加URL
+      _addArticleFromUrl(url);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('请输入有效的链接'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 }
